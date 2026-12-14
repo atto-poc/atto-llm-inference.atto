@@ -9,21 +9,25 @@ fnc decode(int x,int y): int {
 define class Cache as
   let int first = 0;
   let int second = 0;
+  let int firstGen = 0;
+  let int secondGen = 0;
   pub reserve(mut self Cache)(int request,int tokens): bool {
     if tokens <= 0 || tokens > 4 || self.first+self.second+tokens > 4; do return false; fi
-    if request == 0 && self.first == 0; do
+    if request == 0 && self.first == 0 && self.firstGen < 2; do
       self.first = tokens;
+      self.firstGen = self.firstGen+1;
       return true;
     fi
-    if request == 1 && self.second == 0; do
+    if request == 1 && self.second == 0 && self.secondGen < 2; do
       self.second = tokens;
+      self.secondGen = self.secondGen+1;
       return true;
     fi
     return false;
   }
-  pub cancel(mut self Cache)(int request): bool {
-    if request == 0 && self.first > 0; do self.first = 0; return true; fi
-    if request == 1 && self.second > 0; do self.second = 0; return true; fi
+  pub cancel(mut self Cache)(int request,int generation): bool {
+    if request == 0 && self.first > 0 && generation == self.firstGen; do self.first = 0; return true; fi
+    if request == 1 && self.second > 0 && generation == self.secondGen; do self.second = 0; return true; fi
     return false;
   }
   pub fnc used(): int { return self.first+self.second; }
@@ -38,8 +42,9 @@ fnc exercise(): void {
   check(!cache.reserve(0,0) && !cache.reserve(2,1) && cache.used() == 0, "invalid request");
   check(cache.reserve(0,3) && !cache.reserve(1,2) && cache.used() == 3, "budget");
   check(!cache.reserve(0,1) && cache.reserve(1,1) && cache.used() == 4, "per-request admission");
-  check(cache.cancel(0) && !cache.cancel(0) && cache.used() == 1, "isolated idempotent release effect");
-  check(cache.reserve(0,3) && cache.cancel(1) && cache.used() == 3, "capacity reuse");
+  check(cache.cancel(0,1) && !cache.cancel(0,1) && cache.used() == 1, "isolated idempotent release effect");
+  check(cache.reserve(0,3) && !cache.cancel(0,1) && cache.cancel(1,1) && cache.used() == 3, "capacity reuse and stale cancellation");
+  check(cache.cancel(0,2) && !cache.reserve(0,1) && cache.used() == 0, "generation exhaustion fails closed");
 }
 pub fnc main(): void {
   exercise();
